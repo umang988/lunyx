@@ -1,0 +1,58 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Lunyx: controls an Android phone from this PC, over USB or Wi-Fi. Built the same way as Sunyx
+       (c:\@projects\legion): a .NET 10 WPF window that shows its pages (renderer/, built into the exe)
+       with WebView2 and answers them itself. Published as one framework-dependent exe; build.cmd builds it. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>Lunyx</AssemblyName>
+    <RootNamespace>Lunyx</RootNamespace>
+    <Product>Lunyx</Product>
+    <AssemblyTitle>Lunyx</AssemblyTitle>
+    <Version>0.1.0</Version>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <PredefinedCulturesOnly>false</PredefinedCulturesOnly>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <DebugType>embedded</DebugType>
+
+    <!-- Where adb comes from: Google's platform-tools, which are not kept in this repo. Override with
+         dotnet publish -p:AdbDir=... The exe carries them and unpacks them on first use (Adb/AdbServer.cs). -->
+    <AdbDir Condition="'$(AdbDir)' == ''">$(MSBuildProjectDirectory)\..\..\platform-tools</AdbDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\app.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The pages, served to WebView2 from inside the exe (Web/Host.cs), and the script that gives them window.lh. -->
+    <EmbeddedResource Include="..\renderer\**\*" LogicalName="web/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Web\bridge.js" LogicalName="bridge.js" />
+    <!-- scrcpy's server (Apache 2.0, vendor/scrcpy/LICENSE): pushed to the phone to stream its screen and take input. -->
+    <EmbeddedResource Include="..\vendor\scrcpy\scrcpy-server-v5.0.1" LogicalName="scrcpy-server" />
+    <EmbeddedResource Include="$(AdbDir)\adb.exe" LogicalName="adb/adb.exe" Condition="Exists('$(AdbDir)\adb.exe')" />
+    <EmbeddedResource Include="$(AdbDir)\AdbWinApi.dll" LogicalName="adb/AdbWinApi.dll" Condition="Exists('$(AdbDir)\AdbWinApi.dll')" />
+    <EmbeddedResource Include="$(AdbDir)\AdbWinUsbApi.dll" LogicalName="adb/AdbWinUsbApi.dll" Condition="Exists('$(AdbDir)\AdbWinUsbApi.dll')" />
+    <EmbeddedResource Include="$(AdbDir)\NOTICE.txt" LogicalName="adb/NOTICE.txt" Condition="Exists('$(AdbDir)\NOTICE.txt')" />
+  </ItemGroup>
+
+</Project>

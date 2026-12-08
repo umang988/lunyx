@@ -1,0 +1,7 @@
+native/bin/
+native/obj/
+native/publish/
+brand/source/bin/
+brand/source/obj/
+.vs/
+*.user

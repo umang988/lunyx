@@ -1,0 +1,14 @@
+<Window x:Class="Lunyx.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Lunyx" Width="1280" Height="820" MinWidth="980" MinHeight="620"
+        WindowStartupLocation="CenterScreen" UseLayoutRounding="True"
+        Background="{StaticResource Bg}" Foreground="{StaticResource Text}"
+        FontFamily="{StaticResource Body}" FontSize="13.5">
+  <!-- The whole window is the app's page (renderer/index.html), shown by Web/Host.cs.
+       The note is only seen if the page cannot be shown at all. -->
+  <Grid x:Name="Root" Background="{StaticResource Bg}">
+    <TextBlock x:Name="Note" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
+               Foreground="{StaticResource Dim}" TextWrapping="Wrap" MaxWidth="520" Visibility="Collapsed"/>
+  </Grid>
+</Window>
