@@ -14,7 +14,7 @@
     <RootNamespace>Lunyx</RootNamespace>
     <Product>Lunyx</Product>
     <AssemblyTitle>Lunyx</AssemblyTitle>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
