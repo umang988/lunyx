@@ -23,7 +23,16 @@ static class AppApi
             recordings = Recordings,
             backup = BackupApi.Root,
             adb = Android.AdbServer.Version,
+            update = Updates.State(),
+            updated = Updates.TakeUpdated(),
         });
+
+        // New versions from GitHub (Core/Updates.cs). Progress comes to the page as "update" notices.
+        Api.Sync("update.state", _ => Updates.State());
+        Api.On("update.check", _ => Updates.Check());
+        Api.Sync("update.install", _ => Updates.Install());
+        Api.Sync("update.cancel", _ => { Updates.Cancel(); return true; });
+        Api.Sync("update.page", _ => { Updates.OpenPage(); return true; });
 
         Api.Sync("app.settings", a =>
         {

@@ -3,7 +3,7 @@
 // The helpers (h, api, toast, ask, seg…) are in base.js, which index.html loads first.
 
 // ------------------------------------------------------------------ state
-const state = { info: null, settings: {}, phones: [], adbReady: false, problem: null, phone: null, page: null, transfers: [], dockOpen: true };
+const state = { info: null, settings: {}, phones: [], adbReady: false, problem: null, phone: null, page: null, transfers: [], dockOpen: true, update: null };
 let timers = [], navToken = 0, cleanup = null;
 
 function every(ms, fn) {
@@ -988,6 +988,72 @@ function settingsPage(root) {
     return true;
   }
 
+  // Updates: the newest release on GitHub (native Core/Updates.cs). Install downloads it, puts it in place of
+  // this exe and restarts; the backend's "update" notices redraw this as it goes.
+  const updRow = h('div', { class: 'srow upd' });
+  const updNotes = h('div', { class: 'unotes', hidden: true });
+  let updKey = null, updBar = null, updGot = null;
+  const ago = (ms) => {
+    const sec = (Date.now() - ms) / 1000;
+    if (sec < 60) return 'just now';
+    if (sec < 3600) return `${Math.floor(sec / 60)} min ago`;
+    return new Date(ms).toDateString() === new Date().toDateString() ? 'at ' + fmtDate(ms / 1000) : 'on ' + fmtDate(ms / 1000);
+  };
+  const progress = (u) => {
+    const total = u.latest?.size || 0;
+    updBar.style.width = total ? `${Math.min(100, (u.got / total) * 100).toFixed(1)}%` : '0';
+    updGot.textContent = total ? `${fmtBytes(u.got)} of ${fmtBytes(total)}` : fmtBytes(u.got);
+  };
+  function drawUpd() {
+    const u = state.update;
+    if (!u) { updRow.replaceChildren(text('Lunyx ' + state.info.version)); return; }
+    const L = u.latest;
+    // Redrawn only when something other than the download's progress changed, so buttons stay put.
+    const key = [u.phase, u.available, u.none, u.error, u.checkedAt, L?.version, L?.file].join('|');
+    if (key === updKey) { if (u.phase === 'downloading') progress(u); return; }
+    updKey = key;
+    const btn = (label, fn, cls = '') => h('button', { class: 'btn sm ' + cls, onclick: fn }, label);
+    const err = u.error ? h('small', { class: 'err' }, u.error) : null;
+    let left, right = [];
+    if (u.phase === 'checking') left = text('Looking for a new version…', h('span', {}, h('span', { class: 'spin' }), 'Asking GitHub'));
+    else if (u.phase === 'downloading') {
+      updBar = h('i'); updGot = h('span');
+      left = h('div', { class: 'stext' }, h('b', {}, `Downloading Lunyx ${L.version}`), h('small', {}, updGot), h('div', { class: 'bar' }, updBar));
+      right = [btn('Cancel', () => act('update.cancel'))];
+      progress(u);
+    } else if (u.phase === 'installing') left = text(`Installing Lunyx ${L.version}`, h('span', {}, h('span', { class: 'spin' }), 'Lunyx closes and opens again in a moment.'));
+    else if (u.available) {
+      const facts = [`You have ${u.current}.`, L.date ? `Released ${fmtDate(L.date / 1000)}.` : '', L.file && L.size ? `${fmtBytes(L.size)} to download.` : ''];
+      left = h('div', { class: 'stext' }, h('b', {}, `Lunyx ${L.version} is available`), h('small', {}, facts.filter(Boolean).join(' ')),
+        L.file ? null : h('small', { class: 'err' }, 'Its Lunyx.exe is not on GitHub yet. Try again in a few minutes.'), err);
+      right = [btn('On GitHub', () => act('update.page')), L.file ? btn('Install and restart', install, 'primary') : btn('Check again', () => act('update.check'))];
+    } else {
+      const title = !L || L.version === u.current ? `Lunyx ${u.current}` + (L ? ' is up to date' : '') : `Lunyx ${u.current}`;
+      const sub = [u.none ? 'No release on GitHub yet.' : L && L.version !== u.current ? `The newest release on GitHub is ${L.version}.` : '',
+        u.checkedAt ? `Checked ${ago(u.checkedAt)}.` : 'Not checked yet.'];
+      left = h('div', { class: 'stext' }, h('b', {}, title), h('small', {}, sub.filter(Boolean).join(' ')), err);
+      right = [btn('Check now', () => act('update.check'))];
+    }
+    updRow.replaceChildren(left, h('div', { class: 'sbtns' }, right));
+    const notes = u.available && u.phase !== 'installing' && L.notes ? plainNotes(L.notes) : '';
+    updNotes.textContent = notes;
+    updNotes.hidden = !notes;
+  }
+  // Asks first, saying what a restart would stop, then starts the download.
+  async function install() {
+    let u;
+    try { u = await api('update.state'); } catch (e) { toast(e.message, true); return; }
+    state.update = u;
+    if (!u.available) { drawUpd(); return; }
+    const stops = [];
+    if (u.busy.mirrors) stops.push(u.busy.mirrors === 1 ? 'the mirror' : `${u.busy.mirrors} mirrors`);
+    if (u.busy.transfers) stops.push(u.busy.transfers === 1 ? 'a copy in progress' : `${u.busy.transfers} copies in progress`);
+    if (!await ask({ title: `Install Lunyx ${u.latest.version}?`,
+      text: `Lunyx downloads it from GitHub${u.latest.size ? ` (${fmtBytes(u.latest.size)})` : ''}, then closes and opens again.${stops.length ? ` That stops ${stops.join(' and ')}.` : ''}`,
+      ok: 'Install and restart' })) return;
+    try { state.update = await api('update.install'); drawUpd(); } catch (e) { toast(e.message, true); }
+  }
+
   const p = cur();
   const appSec = section('app', badge('settings'), 'Lunyx', 'Starting, and staying in the tray',
       toggle('Start with Windows', 'Lunyx opens when you sign in.', state.info.autostart, async (on) => {
@@ -1035,6 +1101,15 @@ function settingsPage(root) {
       toggle('Over Wi-Fi too', 'Off: only while the cable is plugged in, which is faster for videos.', bk().wifi !== false, (on) => setB('wifi', on)),
       bkDir, bkRow);
 
+  const updateSec = section('update', badge('update'), 'Updates', 'New versions of Lunyx, from its releases on GitHub',
+      updRow, updNotes,
+      toggle('Check for new versions automatically', `Once a day, at github.com/${state.info.update?.repo || 'umang988/lunyx'}. A notification says when one is out; nothing is installed until you press Install.`,
+        s.updateCheck !== false, async (on) => {
+          const ok = await save('update', { updateCheck: on });
+          if (ok && on && !state.update?.checkedAt) api('update.check').catch(() => {});
+          return ok;
+        }));
+
   const aboutSec = section('about', h('span', { class: 'logo' }), 'Lunyx ' + state.info.version, 'Controls your Android phone from this PC. Nothing is installed on the phone.',
       h('div', { class: 'srow info' }, text('Phone in use'), h('span', { class: 'sval' }, p ? `${p.name}${p.android ? ' · Android ' + p.android : ''}` : 'None')),
       h('div', { class: 'srow info' }, text('adb'), h('span', { class: 'sval' }, state.info.adb ? `server protocol ${parseInt(state.info.adb, 16)}` : 'not running')),
@@ -1042,13 +1117,26 @@ function settingsPage(root) {
 
   root.replaceChildren(h('div', { class: 'settings' },
     h('div', { class: 'scol' }, appSec, filesSec, backupSec, aboutSec),
-    h('div', { class: 'scol' }, mirrorSec, alertsSec)));
+    h('div', { class: 'scol' }, mirrorSec, alertsSec, updateSec)));
   refresh();
   drawBk();
+  drawUpd();
+  // Fresh from the app; asked of GitHub once a run when this page opens, if automatic checks are on.
+  api('update.state').then((u) => {
+    state.update = u; markUpdate(); drawUpd();
+    if (u.auto && !u.checkedAt && u.phase === 'idle') api('update.check').catch(() => {});
+  }).catch(() => {});
   state.onPhones = () => drawBk();
   state.onTransfer = (t) => { if (t.kind === 'backup') drawBk(); };
-  cleanup = () => { state.onTransfer = null; };
+  state.onUpdate = drawUpd;
+  cleanup = () => { state.onTransfer = null; state.onUpdate = null; };
 }
+
+// A release's notes (Markdown) as plain text: headings, bold and list marks dropped.
+const plainNotes = (md) => md.replace(/\r/g, '').replace(/<!--[\s\S]*?-->/g, '').replace(/^#{1,6}\s*/gm, '')
+  .replace(/\*\*(.+?)\*\*/g, '$1').replace(/^\s*[-*+]\s+/gm, '• ').replace(/\n{3,}/g, '\n\n').trim();
+// A dot on Settings while a new version waits to be installed.
+const markUpdate = () => document.querySelector('#nav button[data-id="settings"]')?.classList.toggle('dot', !!state.update?.available);
 
 // ------------------------------------------------------------------ navigation
 const ICON = {
@@ -1098,6 +1186,7 @@ const ICON = {
   playpause: '<path d="M4 5v14l8-7z"/><path d="M15.5 5v14M20 5v14"/>',
   battery: '<rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 10.5v3"/><path d="M6.5 10v4M9.5 10v4"/>',
   window: '<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M3 9h18"/>',
+  update: '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M4.5 15.5V18a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-2.5"/>',
 };
 const PAGES = {
   home: ['Home', home], mirror: ['Mirror', mirror], gallery: ['Gallery', gallery], messages: ['Messages', messages], calls: ['Calls', calls],
@@ -1127,6 +1216,10 @@ async function init() {
   try { state.info = await api('app.info'); } catch (e) { $('#page').replaceChildren(h('div', { class: 'empty err' }, e.message)); return; }
   state.settings = state.info.settings || {};
   state.phone = state.settings.phone || null;
+  state.update = state.info.update || null;
+  markUpdate();
+  if (state.info.updated) toast(`Lunyx is now version ${state.info.version}`);
+  lh.on('update', (u) => { state.update = u; markUpdate(); state.onUpdate?.(); });
   lh.on('phones', setPhones);
   lh.on('transfers', (list) => {
     const before = new Map(state.transfers.map((t) => [t.id, t.state]));
