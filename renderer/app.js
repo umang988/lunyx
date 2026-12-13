@@ -721,6 +721,10 @@ function connect(root) {
     live?.();
   }
   const intro = (title, lead) => [h('h3', { class: 'way-title' }, title), h('p', { class: 'way-lead' }, lead)];
+  // phone.pair answers serial null when the phone paired but was not found on the network afterwards.
+  const NOT_FOUND = 'Paired, but the phone did not turn up on the network. Type the IP address & Port its Wireless debugging screen shows.';
+  const toAddr = () => { way = state.connectWay = 'addr'; drawWays(); drawPanel(); };
+  const paired = (serial) => serial ? toast('Paired and connected') : toast(NOT_FOUND, false, ['Type address', toAddr]);
 
   // Android's "Pair device with QR code" reads WIFI:T:ADB;S:<name>;P:<password>;; then announces a pairing
   // service under that name. When it shows up in phone.mdns, Lunyx pairs with the password.
@@ -736,7 +740,7 @@ function connect(root) {
     try {
       const r = await api('phone.pair', { host, code: me.pass, qr: true });
       me.phase = 'done'; me.serial = r.serial;
-      if (way !== 'qr') toast(r.serial ? 'Paired and connected' : 'Paired. It connects in a moment.');
+      if (way !== 'qr') paired(r.serial);
     } catch (e) { me.phase = 'failed'; me.msg = e.message; }
     live?.();
   }
@@ -753,7 +757,7 @@ function connect(root) {
       status.replaceChildren(
         qr.phase === 'wait' ? [h('i', { class: 'pulse' }), 'Waiting for the phone to scan this code…']
           : qr.phase === 'pairing' ? [h('span', { class: 'spin' }), `Found it at ${qr.host}. Pairing…`]
-            : qr.phase === 'done' ? [svgIcon(ICON.check, 'ico ok'), p ? `${p.name} is connected` : qr.serial ? 'Paired and connected' : 'Paired. It connects in a moment.']
+            : qr.phase === 'done' ? [svgIcon(ICON.check, 'ico ok'), p ? `${p.name} is connected` : qr.serial ? 'Paired and connected' : NOT_FOUND]
               : [svgIcon(ICON.cross, 'ico bad'), qr.msg || 'Pairing did not work.']);
       more.textContent = qr.phase === 'wait' && Date.now() - qr.since > 40000
         ? 'Nothing yet? The phone and this PC must be on the same Wi-Fi network. Guest and office networks often keep devices apart; a USB cable works anywhere.' : '';
@@ -780,7 +784,7 @@ function connect(root) {
       btn.disabled = true; btn.replaceChildren(h('span', { class: 'spin' }), 'Pairing…');
       const r = await act('phone.pair', { host: host.value, code: code.value });
       btn.disabled = false; btn.replaceChildren('Pair');
-      if (r) { toast(r.serial ? 'Paired and connected' : 'Paired. It connects in a moment.'); code.value = ''; }
+      if (r) { paired(r.serial); code.value = ''; }
     }
     host.addEventListener('input', () => { typed = true; });
     code.addEventListener('input', () => {
