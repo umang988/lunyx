@@ -510,6 +510,9 @@ static class Mirrors
 
     public static void StopAll() { foreach (var s in sessions.Values.ToList()) s.End("Lunyx closed."); }
 
+    // Mirrors still running, app windows included.
+    public static int Running => sessions.Values.Count(s => !s.Ended);
+
     // An app's window was closed: its virtual screen goes, with the app on it.
     public static void StopApp(string phoneId, string pkg)
     {

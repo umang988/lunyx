@@ -40,6 +40,12 @@ It is the sibling of **Sunyx** (`c:\@projects\legion`), which controls the lapto
 - **Battery alerts** (`Core/Alerts.cs`): `dumpsys battery` every 60 s, with a Windows notification at the chosen high and low levels.
 - **Photo backup** (`Api/BackupApi.cs`): when a phone connects (and backup is on), new files in `/sdcard/DCIM/Camera` are copied to `Pictures\Lunyx Backup\<phone>`. A list of what was copied is kept in `backup\<phone id>.txt` in the settings folder.
 - **Wi-Fi downloads** (`Api/Transfers.cs`): a file of 16 MB or more is read in pieces of 2–16 MB with `exec:dd … iflag=skip_bytes,count_bytes`, on 8 connections, each written at its place in the `.lunyx-part` file. USB still copies whole files over sync.
+- **Updates** (`Core/Updates.cs`, Settings › Updates): `api.github.com/repos/umang988/lunyx/releases/latest` (no drafts or pre-releases; a 404 means no release yet) and its `Lunyx.exe` asset. Only `https://github.com/umang988/lunyx/releases/download/…` is downloaded.
+  - The version is `<Version>` in `Lunyx.csproj` only (`App.Version` reads it from the assembly). The tag `vX.Y.Z` must match it.
+  - Install downloads to `%LOCALAPPDATA%\Lunyx\update`. It then checks the size, the asset's `digest` (SHA-256), and the exe's own ProductName and FileVersion against the tag. A mismatch changes nothing.
+  - The running exe is renamed into the update folder, or hidden beside itself as `.Lunyx-old-*.exe` on another drive. The new one takes its path, and is started with `--updated <pid>`, which waits for the old process to exit. The next start deletes the leftovers.
+  - Automatic check (`updateCheck`, on by default): 30 s after start, then hourly, asking GitHub at most once per 20 h (`updateChecked`). The tray notifies once per version (`updateSeen`). A development build (Lunyx.dll beside the exe) refuses to install.
+- **Releases** (`.github/workflows/release.yml`): pushing a tag `vX.Y.Z` builds on `windows-latest` with Platform-Tools from `dl.google.com`, and runs `gh release create` with the commit subjects since the previous tag as notes. It stops if the tag differs from `<Version>`.
 - Notifications can be read with `dumpsys notification --noredact` (not built yet). Sending texts, and anything live on the phone, would need a companion app.
 
 ## The user's phone and measured speeds (2026-12-08)
@@ -68,6 +74,7 @@ Motorola moto g35 5G (serial ZA222TM7WL), Android 15, Unisoc UMS9620. Its USB po
 | `renderer/` | The UI (HTML, CSS, JS), built into the exe and served at `https://lunyx.local/`. `base.js` is the shared helpers (`h`, `api`, `toast`, `dropZone`), `app.js` the pages, `window.html` / `window.js` an app window, `phone.js` the CSS-3D phone, `mirror.js` the mirror client, `gallery.js` the gallery and its viewer, `messages.js` the Messages and Calls pages, `qr.js` the QR encoder (checked module for module against Nayuki's reference). `native/Web/bridge.js` gives it `window.lh`. |
 | `vendor/scrcpy/` | scrcpy-server v5.0.1 and its licence. A newer server needs the version string in `Mirror.cs` changed with it. |
 | `brand/` | The Lunyx brand kit (logo, mark, app icon) and `source/BrandKit.cs`, which draws them. `native/Assets/app.ico` and `renderer/logo.png` are copied from `brand/app-icon/`. |
+| `.github/workflows/` | `release.yml`: a pushed tag `vX.Y.Z` becomes a GitHub release with `Lunyx.exe`. |
 
 ## Build
 
@@ -81,7 +88,7 @@ Motorola moto g35 5G (serial ZA222TM7WL), Android 15, Unisoc UMS9620. Its USB po
 ## Data
 
 - `%APPDATA%\Lunyx\settings.json`: settings and remembered Wi-Fi phones. `%APPDATA%\Lunyx\backup\`: what the photo backup has copied, per phone.
-- `%LOCALAPPDATA%\Lunyx`: the page engine's cache (`WebView2`), the unpacked adb, files opened from the phone (`open\`) and `lunyx.log`.
+- `%LOCALAPPDATA%\Lunyx`: the page engine's cache (`WebView2`), the unpacked adb, files opened from the phone (`open\`), update downloads and the replaced exe (`update\`, emptied at start) and `lunyx.log`.
 - Files from the phone go to `Downloads\Lunyx` (changeable in Settings). Screenshots go to `Pictures\Lunyx` and the clipboard. Recordings go to `Videos\Lunyx`, and the photo backup to `Pictures\Lunyx Backup` (changeable).
 - The "Send to" shortcut is `%APPDATA%\Microsoft\Windows\SendTo\Lunyx.lnk`, made at start (unless turned off in Settings).
 
@@ -101,5 +108,9 @@ Motorola moto g35 5G (serial ZA222TM7WL), Android 15, Unisoc UMS9620. Its USB po
 - **Find my phone is loud.** Test it with the alarm volume set to 1 first (`cmd media_session volume --stream 4 --set 1`), dismiss it after a few seconds, and put the volume back. Check the clock intents with `cmd package resolve-activity` first.
 - Recordings made in a test land in the real `Videos\Lunyx`: delete them afterwards. An app window opens on the user's real desktop. ffprobe and ffmpeg are in `C:\Program Files\Topaz Labs LLC\Topaz Video AI\` to check an MP4.
 - Never start the photo backup on the user's camera roll in a test: it copies thousands of files. Test it on `backup.status` counts, or with a scratch source.
+- **Updates replace the exe they run from.** Test them on a copy in a scratch folder, never on `Desktop\Lunyx.exe`, with `--profile` and `--update-feed http://127.0.0.1:<port>/<file>.json`. Serve a fake `releases/latest` answer there, with an exe published with `-p:Version=0.1.1` into a scratch folder.
+  - A localhost download finishes in well under a second, so a Cancel test needs a throttled server.
+  - A successful install restarts the scratch copy with its window on the real desktop: stop that process afterwards.
+  - Never push a `v*` tag or create a GitHub release in a test: it is public at once, and every user's Lunyx offers it.
 - After a Wi-Fi test, put the phone back as it was (`adb disconnect <ip>:5555`, then `adb -s <serial> usb`).
 - The adb server is shared with the user's other tools. Don't kill it (`adb kill-server`) while they may be using it.

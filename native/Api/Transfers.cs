@@ -62,6 +62,7 @@ static class Transfers
 
     public static void Cancel(string id) { if (all.TryGetValue(id ?? "", out var t) && t.Active) t.Cts.Cancel(); }
     public static void CancelAll() { foreach (var t in all.Values) if (t.Active) t.Cts.Cancel(); }
+    public static int ActiveCount => all.Values.Count(t => t.Active);
     public static void Clear() { foreach (var t in all.Values.Where(t => !t.Active).ToList()) all.TryRemove(t.Id, out _); Push(); }
 
     // ---------------------------------------------------------------- PC to phone

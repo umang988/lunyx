@@ -1,0 +1,72 @@
+# Publishes a Lunyx release on GitHub when a version tag is pushed. Lunyx finds it in Settings › Updates
+# (native/Core/Updates.cs) and installs the Lunyx.exe attached to it.
+#
+#   1. Set <Version> in native/Lunyx.csproj (say 0.2.0) and commit it.
+#   2. git tag v0.2.0
+#      git push origin v0.2.0
+#
+# The tag must match <Version>: the app compares versions by the number built into the exe, and refuses an
+# exe whose number differs from its release's tag. The notes are the commit subjects since the previous tag;
+# they can be edited on GitHub afterwards.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      TAG: ${{ github.ref_name }}
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      DOTNET_NOLOGO: 1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # every commit and tag, for the notes
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Check the tag against Lunyx.csproj
+        shell: pwsh
+        run: |
+          $version = (Select-Xml -Path native/Lunyx.csproj -XPath '//Version').Node.InnerText
+          if ($env:TAG -ne "v$version") { throw "The tag $env:TAG does not match <Version>$version</Version> in native/Lunyx.csproj." }
+
+      # adb is built into the exe (Lunyx.csproj, AdbDir) and is not kept in the repository.
+      - name: Get adb (Android SDK Platform-Tools)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://dl.google.com/android/repository/platform-tools-latest-windows.zip -OutFile "$env:RUNNER_TEMP\platform-tools.zip"
+          Expand-Archive "$env:RUNNER_TEMP\platform-tools.zip" -DestinationPath $env:RUNNER_TEMP
+          if (-not (Test-Path "$env:RUNNER_TEMP\platform-tools\adb.exe")) { throw 'adb.exe is not in the download.' }
+
+      - name: Build
+        shell: pwsh
+        run: dotnet publish native/Lunyx.csproj -c Release -o publish "-p:AdbDir=$env:RUNNER_TEMP\platform-tools"
+
+      - name: Publish the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = $env:TAG.TrimStart('v')
+          $exe = Get-Item publish/Lunyx.exe
+          if ($exe.VersionInfo.ProductName -ne 'Lunyx' -or $exe.VersionInfo.FileVersion -notlike "$version.*") {
+            throw "publish/Lunyx.exe is $($exe.VersionInfo.ProductName) $($exe.VersionInfo.FileVersion), not Lunyx $version."
+          }
+          # The release before this one: the next lower version tag, if there is one.
+          $tags = @(git tag --list 'v*' --sort=-v:refname)
+          $i = [array]::IndexOf($tags, $env:TAG)
+          $previous = if ($i -ge 0 -and $i + 1 -lt $tags.Count) { $tags[$i + 1] } else { $null }
+          $range = if ($previous) { "$previous..$env:TAG" } else { $env:TAG }
+          $notes = @("## What's new", '') + @(git log $range --no-merges --format='- %s')
+          if ($previous) { $notes += @('', "**Full changelog**: https://github.com/$env:GITHUB_REPOSITORY/compare/$previous...$env:TAG") }
+          $notes | Set-Content -Encoding utf8 "$env:RUNNER_TEMP\notes.md"
+          gh release create $env:TAG publish/Lunyx.exe --title "Lunyx $version" --notes-file "$env:RUNNER_TEMP\notes.md"

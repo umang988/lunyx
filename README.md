@@ -20,6 +20,7 @@ Lunyx lets you see and control your phone's screen, copy files both ways at full
 - **Send to › Lunyx** when you right-click files in File Explorer.
 - **Photo backup**: new camera photos and videos are copied to `Pictures\Lunyx Backup` whenever the phone connects (turn it on in Settings).
 - **Wireless pairing** (Android 11 and later) with a six-digit code or a QR code shown on the Connect page.
+- **Updates** from this repository's GitHub releases: Settings › Updates says when a new version is out, shows what changed, and installs it with **Install and restart**.
 
 ## Requirements
 
@@ -50,6 +51,21 @@ To go cable-free, press **Switch to Wi-Fi** on the Connect page while the phone 
 adb is built into the exe and unpacked to `%LOCALAPPDATA%\Lunyx\adb\` on first use. If the build can't find Platform-Tools, the exe is built without it and uses an adb on `PATH`, in `ANDROID_HOME` / `ANDROID_SDK_ROOT`, or in `%LOCALAPPDATA%\Android\Sdk`.
 
 You can rebuild while Lunyx is running: the running exe is moved aside. Quit Lunyx from its tray icon and open it again to get the new build.
+
+## Releases and updates
+
+Lunyx updates itself from this repository's [releases](https://github.com/umang988/lunyx/releases). To publish one:
+
+1. Set `<Version>` in `native/Lunyx.csproj` (for example `0.2.0`) and commit it.
+2. Tag the commit and push the tag:
+   ```bat
+   git tag v0.2.0
+   git push origin v0.2.0
+   ```
+
+The [Release workflow](.github/workflows/release.yml) then builds `Lunyx.exe` on GitHub (with Platform-Tools downloaded from Google) and publishes it as release `v0.2.0`, with the commits since the previous release as its notes. The tag must match `<Version>`, or the workflow stops. A release can also be made by hand on GitHub, as long as it has a `Lunyx.exe` built with the same version attached.
+
+In Lunyx, **Settings › Updates** checks GitHub once a day (this can be turned off) and on **Check now**. **Install and restart** downloads the new exe, checks it against the release (its size, its SHA-256 checksum, and the name and version built into it), puts it in place of the running one, and opens it again. If anything doesn't match, nothing is changed. Drafts and pre-releases are never offered.
 
 ## How it works
 
@@ -82,7 +98,7 @@ USB runs at the cable's limit. Wi-Fi speeds vary from day to day: on a better da
 
 ## Privacy and safety
 
-- Lunyx makes no internet connections of its own. It talks only to the phone, through adb on this PC.
+- Lunyx talks to the phone only through adb on this PC. Its one internet connection is to GitHub: once a day it looks for a new version (Settings › Updates, can be turned off), and it downloads one only when you press Install. Nothing about you or the phone is sent.
 - USB debugging gives a PC full access to the phone. Only allow PCs you trust.
 - Lunyx really deletes files and uninstalls apps when you ask it to.
 
@@ -95,14 +111,15 @@ USB runs at the cable's limit. Wi-Fi speeds vary from day to day: on a better da
 | Recordings | `Videos\Lunyx` |
 | Photo backup | `Pictures\Lunyx Backup\<phone>` (changeable) |
 | Settings and remembered Wi-Fi phones | `%APPDATA%\Lunyx\settings.json` |
-| Log, unpacked adb, page cache | `%LOCALAPPDATA%\Lunyx` |
+| Log, unpacked adb, page cache, update downloads | `%LOCALAPPDATA%\Lunyx` |
 | The Send To shortcut | `%APPDATA%\Microsoft\Windows\SendTo\Lunyx.lnk` (can be turned off in Settings) |
 
 ## Project layout
 
 | Folder | What it is |
 |---|---|
-| `native/` | The app. `Adb/` is the adb client, the sync protocol and the phone list. `Api/` answers the page. `Mirror/` runs mirroring and recording. `Web/` serves the page and the stream WebSocket. `Core/` holds settings, the tray icon, autostart, Send To and battery alerts. |
+| `native/` | The app. `Adb/` is the adb client, the sync protocol and the phone list. `Api/` answers the page. `Mirror/` runs mirroring and recording. `Web/` serves the page and the stream WebSocket. `Core/` holds settings, the tray icon, autostart, Send To, battery alerts and updates. |
+| `.github/workflows/` | `release.yml`: builds and publishes a release when a version tag is pushed. |
 | `renderer/` | The interface: `app.js` (the pages), `mirror.js`, `audio.js`, `gallery.js`, `messages.js`, `phone.js` (the 3D phone), `qr.js` (the QR encoder). |
 | `vendor/scrcpy/` | scrcpy-server v5.0.1 and its licence. |
 | `brand/` | The logo, mark and app icon, and `source/BrandKit.cs`, which draws them. |
@@ -116,6 +133,7 @@ USB runs at the cable's limit. Wi-Fi speeds vary from day to day: on a better da
 | `--hidden` | Starts in the tray (used by start with Windows). |
 | `--devtools` | Turns on F12 developer tools. |
 | `--shots <dir>` | Renders the pages to PNG files (`--pages a,b`, `--wait ms`, `--width px`, `--eval @file.js`). |
+| `--update-feed <url>` | Looks for new versions at this address on this PC instead of GitHub (for testing updates). |
 
 ## Credits
 

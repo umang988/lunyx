@@ -63,10 +63,12 @@ static class Paths
 //   gallery: the gallery's tile size, s, m or l.
 //   sendTo:  Lunyx in File Explorer's Send to menu (Core/SendTo.cs).
 //   alerts:  battery notifications (Core/Alerts.cs). backup: the camera backup (Api/BackupApi.cs).
+//   updateCheck: look for new versions on GitHub; updateChecked and updateSeen are kept by Core/Updates.cs.
 static class Settings
 {
     static readonly string DefaultsJson = """
         { "closeToTray": true, "startMinimized": false, "clipboardSync": true, "downloadDir": "", "sendTo": true,
+          "updateCheck": true, "updateChecked": 0, "updateSeen": "",
           "mirror": { "maxSize": 0, "bitRate": 12, "maxFps": 60, "audio": true, "screenOff": false, "stayAwake": true, "showTouches": false },
           "gallery": { "size": "m" },
           "alerts": { "full": 80, "fullOn": true, "low": 20, "lowOn": true },
@@ -132,6 +134,7 @@ static class Settings
     public static bool StartMinimized => B("startMinimized");
     public static bool ClipboardSync => B("clipboardSync");
     public static bool SendTo => B("sendTo");
+    public static bool UpdateCheck => B("updateCheck");
 }
 
 // Start with Windows: a value under HKCU\...\Run, named after the app.
