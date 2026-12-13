@@ -130,26 +130,44 @@ static class PhoneApi
     static string Clean(string s) => (s ?? "").Trim().TrimEnd('.') + ".";
 
     // Once paired, the phone announces where to connect ("_adb-tls-connect") and adb usually connects to it by
-    // itself. Waits up to 10 s for that link: from the address that paired, or named after the guid adb gave
+    // itself. Waits up to 20 s for that link: from the address that paired, or named after the guid adb gave
     // ("Successfully paired to 192.168.1.20:37099 [guid=adb-ZA222TM7WL-AbCdEf]"). Connects to the announced
-    // address itself when adb does not. Answers the link's serial, or null if it has not come yet.
+    // address itself when adb does not. The announcement does not always reach this PC, so from 1.5 s on the
+    // port is also looked for at the phone's address (WirelessPort), and whichever turns up first is used.
+    // Answers the link's serial, or null if it has not come.
     static async Task<string> Joined(string pairHost, string pairText)
     {
-        var ip = pairHost[..pairHost.LastIndexOf(':')];
+        int colon = pairHost.LastIndexOf(':');
+        var ip = pairHost[..colon];
+        int.TryParse(pairHost[(colon + 1)..], out int pairPort);
         var guid = Regex.Match(pairText, @"guid=([^\]\s]+)").Groups[1].Value;
         bool Mine(string serial) => serial.StartsWith(ip + ":", StringComparison.Ordinal)
             || (guid.Length > 0 && serial.StartsWith(guid + ".", StringComparison.Ordinal));
-        for (int i = 0; i < 20; i++)
+        var stop = new CancellationTokenSource();
+        Task<int?> probe = null;
+        bool sent = false;   // one connect is enough: a second would give the phone a second Wi-Fi link
+        async Task Connect(string host)
         {
-            await Task.Delay(500);
-            if (Devices.Phones.SelectMany(p => p.Links).FirstOrDefault(l => l.Ready && l.Wifi && Mine(l.Serial)) is Link l) return l.Serial;
-            if (i % 3 != 2) continue;   // give adb a moment, then every 1.5 s
-            var svc = (await Mdns()).FirstOrDefault(s => s.type.StartsWith("_adb-tls-connect", StringComparison.Ordinal)
-                && (s.name == guid || s.host.StartsWith(ip + ":", StringComparison.Ordinal)));
-            if (svc == null) continue;
-            try { await Adb.Query("host:connect:" + svc.host); } catch { /* adb may have beaten us to it */ }
+            sent = true;
+            try { await Adb.Query("host:connect:" + host); } catch { /* adb may have beaten us to it */ }
         }
-        return null;
+        try
+        {
+            for (int i = 0; i < 40; i++)
+            {
+                await Task.Delay(500);
+                if (Devices.Phones.SelectMany(p => p.Links).FirstOrDefault(l => l.Ready && l.Wifi && Mine(l.Serial)) is Link l) return l.Serial;
+                if (sent) continue;
+                if (i == 2) probe = WirelessPort.Find(ip, pairPort, stop.Token);
+                if (probe is { IsCompletedSuccessfully: true, Result: int port }) { await Connect($"{ip}:{port}"); continue; }
+                if (i % 3 != 2) continue;   // give adb a moment, then every 1.5 s
+                var svc = (await Mdns()).FirstOrDefault(s => s.type.StartsWith("_adb-tls-connect", StringComparison.Ordinal)
+                    && (s.name == guid || s.host.StartsWith(ip + ":", StringComparison.Ordinal)));
+                if (svc != null) await Connect(svc.host);
+            }
+            return null;
+        }
+        finally { stop.Cancel(); }
     }
 
     sealed record Svc(string name, string type, string host);
